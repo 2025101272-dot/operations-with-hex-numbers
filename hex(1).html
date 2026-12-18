@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hexadecimal Arithmetic Operations</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: "Times New Roman", Times, serif;
+            font-size: 16px;
+            font-weight: bold;
+        }
+
+        body {
+            background-color: #d8f0ff;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Header: centered, 5px top margin */
+        .header-title {
+            margin-top: 5px;
+            margin-bottom: 20px;
+            text-align: center;
+            font-size: 20px;
+            color: #003300;
+        }
+
+        /* Workspace container: 2px left margin */
+        .workspace {
+            margin-left: 2px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            width: 100%;
+            max-width: 680px;
+            padding: 0 10px;
+        }
+
+        /* Green UI containers */
+        .green-box {
+            background-color: #2e8b57;
+            color: #ffffff;
+            border: 2px solid #1b5e20;
+            border-radius: 6px;
+            padding: 15px 22px;
+            text-align: center;
+            box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.15);
+        }
+
+        /* Top output box */
+        .result-box {
+            width: 100%;
+            max-width: 360px;
+            font-size: 18px;
+        }
+
+        .result-slots {
+            letter-spacing: 4px;
+            background-color: #1b5e20;
+            padding: 5px 12px;
+            border-radius: 4px;
+            display: inline-block;
+            min-width: 130px;
+        }
+
+        /* Aligned 3-column grid with equal height */
+        .operands-grid {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            gap: 15px;
+            align-items: stretch;
+            width: 100%;
+        }
+
+        .operand-block, .operation-block {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+        }
+
+        input[type="text"], select {
+            font-family: "Times New Roman", Times, serif;
+            font-size: 16px;
+            font-weight: bold;
+            text-align: center;
+            padding: 8px 10px;
+            border: 2px solid #004d40;
+            border-radius: 4px;
+            background-color: #ffffff;
+            color: #000000;
+            text-transform: uppercase;
+            height: 40px;
+        }
+
+        .hex-input {
+            width: 150px;
+        }
+
+        select {
+            width: 75px;
+            cursor: pointer;
+            background-color: #e8f5e9;
+        }
+
+        /* Control buttons */
+        .buttons-row {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+        }
+
+        button {
+            background-color: #2e8b57;
+            color: #ffffff;
+            border: 2px solid #1b5e20;
+            border-radius: 6px;
+            padding: 10px 30px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            min-width: 140px;
+        }
+
+        button:hover {
+            background-color: #246b43;
+        }
+
+        button:active {
+            transform: translateY(1px);
+        }
+
+        .status-msg {
+            color: #b71c1c;
+            min-height: 22px;
+            text-align: center;
+        }
+
+        @media (max-width: 560px) {
+            .operands-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header-title">Hexadecimal Arithmetic Operations</div>
+
+    <div class="workspace">
+        <!-- Top result display -->
+        <div class="green-box result-box">
+            Result = <span id="resultOutput" class="result-slots">_ _ _ _</span>
+        </div>
+
+        <!-- Aligned row: Operand A | Operation | Operand B -->
+        <div class="operands-grid">
+            <div class="green-box operand-block">
+                <div>Operand A</div>
+                <input type="text" id="valA" class="hex-input" maxlength="5" placeholder="±HEX (e.g. AB)">
+            </div>
+
+            <div class="green-box operation-block">
+                <div>Operation</div>
+                <select id="operation" title="Select arithmetic operation">
+                    <option value="add">+</option>
+                    <option value="sub">-</option>
+                    <option value="mul">&times;</option>
+                    <option value="div">&divide;</option>
+                </select>
+            </div>
+
+            <div class="green-box operand-block">
+                <div>Operand B</div>
+                <input type="text" id="valB" class="hex-input" maxlength="5" placeholder="±HEX (e.g. -3E)">
+            </div>
+        </div>
+
+        <!-- Action buttons -->
+        <div class="buttons-row">
+            <button type="button" id="btnCalc">Calculate</button>
+            <button type="button" id="btnClear">Clear</button>
+        </div>
+
+        <!-- Diagnostic messages -->
+        <div id="statusMsg" class="status-msg"></div>
+    </div>
+
+    <script>
+        const MIN_VAL = -32768; // -0x8000 (16-bit signed min)
+        const MAX_VAL = 32767;  //  0x7FFF (16-bit signed max)
+
+        // Input sanitization: block non-ASCII/Cyrillic characters and allow only [+-] and [0-9A-Fa-f]
+        function sanitizeHexInput(event) {
+            const input = event.target;
+            let raw = input.value.toUpperCase();
+
+            // Strip any invalid characters
+            raw = raw.replace(/[^0-9A-F+-]/g, "");
+
+            // Allow '+' or '-' only at the leading position
+            let sign = "";
+            if (raw.startsWith("+") || raw.startsWith("-")) {
+                sign = raw[0];
+                raw = raw.slice(1);
+            }
+            // Remove any embedded signs and limit magnitude to 4 hex digits
+            raw = raw.replace(/[+-]/g, "").slice(0, 4);
+
+            input.value = sign + raw;
+        }
+
+        function parseHexValue(str, operandName) {
+            const cleaned = str.trim().toUpperCase();
+            if (!/^[+-]?[0-9A-F]{1,4}$/.test(cleaned)) {
+                throw new Error("Invalid input in Operand " + operandName + ": enter a valid signed hex value (e.g., AB or -3E).");
+            }
+            return parseInt(cleaned, 16);
+        }
+
+        function formatHex4(num) {
+            if (num === 0) {
+                return "0 0 0 0";
+            }
+            const isNeg = num < 0;
+            const absHex = Math.abs(num).toString(16).toUpperCase().padStart(4, "0");
+            const spaced = absHex.split("").join(" ");
+            return isNeg ? "- " + spaced : spaced;
+        }
+
+        function calculate() {
+            const statusEl = document.getElementById("statusMsg");
+            const resultEl = document.getElementById("resultOutput");
+            statusEl.textContent = "";
+
+            try {
+                const a = parseHexValue(document.getElementById("valA").value, "A");
+                const b = parseHexValue(document.getElementById("valB").value, "B");
+                const op = document.getElementById("operation").value;
+
+                let res = 0;
+
+                if (op === "add") {
+                    res = a + b;
+                } else if (op === "sub") {
+                    res = a - b;
+                } else if (op === "mul") {
+                    res = (a === 0 || b === 0) ? 0 : a * b;
+                } else if (op === "div") {
+                    if (b === 0) {
+                        resultEl.textContent = "_ _ _ _";
+                        statusEl.textContent = "Indeterminate form (division by zero)";
+                        return;
+                    }
+                    res = Math.trunc(a / b);
+                }
+
+                // 16-bit signed integer range check
+                if (res < MIN_VAL || res > MAX_VAL) {
+                    resultEl.textContent = "_ _ _ _";
+                    statusEl.textContent = "Range overflow: result (" + res + ") exceeds 16-bit signed bounds [-32768 .. 32767] (-8000 .. 7FFF).";
+                    return;
+                }
+
+                resultEl.textContent = formatHex4(res);
+
+            } catch (err) {
+                resultEl.textContent = "_ _ _ _";
+                statusEl.textContent = err.message;
+            }
+        }
+
+        function clearForm() {
+            document.getElementById("valA").value = "";
+            document.getElementById("valB").value = "";
+            document.getElementById("operation").value = "add";
+            document.getElementById("resultOutput").textContent = "_ _ _ _";
+            document.getElementById("statusMsg").textContent = "";
+        }
+
+        document.getElementById("valA").addEventListener("input", sanitizeHexInput);
+        document.getElementById("valB").addEventListener("input", sanitizeHexInput);
+        document.getElementById("btnCalc").addEventListener("click", calculate);
+        document.getElementById("btnClear").addEventListener("click", clearForm);
+    </script>
+
+</body>
+</html>
